@@ -112,7 +112,7 @@ const el = {
   reset:       document.getElementById('reset'),
   sound:       document.getElementById('sound'),
   soundIcon:   document.getElementById('soundIcon'),
-  upright:     null   // buildMarks() 之後才收集
+  upright: null, dirTexts: null, guaGroups: null, markGroups: null  // 建好後才收集
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -284,14 +284,19 @@ function buildMarks() {
     holder.appendChild(svgEl('circle', { class: 'mark-ring', cx: 0, cy: 0, r: 38 }));
     if (p.n === 1) holder.appendChild(svgEl('circle', { class: 'mark-halo', cx: 0, cy: 0, r: 32 }));
 
-    // 漆字下方壓一層暗影，木紋再花也讀得出來
-    const shade = svgEl('text', { class: 'mark-num mark-shade upright', x: 0, y: 2.5, 'aria-hidden': 'true' });
-    shade.textContent = p.n;
-    holder.appendChild(shade);
+    // 字與陰影包成一組一起反轉，每幀少一半的 setAttribute
+    const label = svgEl('g', { class: 'upright' });
 
-    const num = svgEl('text', { class: 'mark-num upright', x: 0, y: 0 });
+    // 漆字下方壓一層暗影，木紋再花也讀得出來
+    const shade = svgEl('text', { class: 'mark-num mark-shade', x: 0, y: 2.5, 'aria-hidden': 'true' });
+    shade.textContent = p.n;
+    label.appendChild(shade);
+
+    const num = svgEl('text', { class: 'mark-num', x: 0, y: 0 });
     num.textContent = p.n;
-    holder.appendChild(num);
+    label.appendChild(num);
+
+    holder.appendChild(label);
 
     g.appendChild(holder);
     el.marks.appendChild(g);
@@ -308,69 +313,106 @@ function buildSelects() {
 
 /* ── 繪製 ─────────────────────────────────────────────── */
 
+/* 上一幀的值。DOM 寫入比算數貴得多，沒變就別寫。 */
+const prev = { counter: '', alignQ: -1, aligned: null, hudNow: '',
+               base: -1, target: -2, drawN: -1, aria: -1 };
+
+/* 指標事件可能一幀來好幾發（120Hz 觸控取樣），先併成一次再畫 */
+let renderQueued = false;
+function requestRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; render(); });
+}
+
 function render() {
   const pos1 = norm360(180 + state.theta);
   const nowDir = byBearing(pos1);
   const baseDir = byBearing(state.base);
-
-  el.rotor.setAttribute('transform', `rotate(${state.theta.toFixed(3)} ${CX} ${CY})`);
-
-  // 所有隨盤旋轉但需保持正立的文字，一律反向補正
-  const counter = `rotate(${(-state.theta).toFixed(3)})`;
-  el.upright.forEach((t) => t.setAttribute('transform', counter));
-
-  // 大門朝向＝亮起的目標
   const diff = shortestDiff(pos1, state.base);
   const dist = Math.abs(diff);
   const aligned = dist <= ALIGN_TOL;
-  const align = Math.pow(Math.max(0, 1 - dist / GLOW_RANGE), 2);
 
-  el.hudBaseDir.textContent = baseDir.zh;
-  el.targetRot.setAttribute('transform', `rotate(${state.base} ${CX} ${CY})`);
-  el.lampRot.setAttribute('transform', `rotate(${state.base} ${CX} ${CY})`);
-  el.autoAlign.disabled = aligned;
-  el.hudNow.textContent = aligned
-    ? `已對準 ${baseDir.zh}`
-    : `目前 ${nowDir.zh} ${pos1.toFixed(1)}° · 尚差 ${dist.toFixed(1)}°（${diff > 0 ? '順時針' : '逆時針'}）`;
+  // ── 每幀一定要動的 ──────────────────────────────────
+  el.rotor.setAttribute('transform', `rotate(${state.theta.toFixed(2)} ${CX} ${CY})`);
 
-  // 抽中方位＝次要標記，顯示它目前落在第幾位
-  let drawPos = null;
-  if (state.target === null) {
-    el.drawMark.toggleAttribute('hidden', true);
-    el.hudDraw.toggleAttribute('hidden', true);
-  } else {
-    el.drawMark.toggleAttribute('hidden', false);
-    el.drawRot.setAttribute('transform', `rotate(${state.target} ${CX} ${CY})`);
-    drawPos = nearestPosition(state.target);
-    el.hudDraw.toggleAttribute('hidden', false);
-    el.hudDrawDir.textContent = byBearing(state.target).zh;
-    el.hudDrawPos.textContent = drawPos.n + '位';
+  const counter = `rotate(${(-state.theta).toFixed(2)})`;
+  if (counter !== prev.counter) {
+    prev.counter = counter;
+    for (let i = 0; i < el.upright.length; i++) el.upright[i].setAttribute('transform', counter);
   }
 
-  document.documentElement.style.setProperty('--align', align.toFixed(3));
-  document.body.classList.toggle('is-aligned', aligned);
+  // --align 掛在 :root，一寫就是整份文件重算樣式，所以量化到 1/50 才寫
+  const alignQ = Math.round(Math.pow(Math.max(0, 1 - dist / GLOW_RANGE), 2) * 50);
+  if (alignQ !== prev.alignQ) {
+    prev.alignQ = alignQ;
+    document.documentElement.style.setProperty('--align', (alignQ / 50).toFixed(2));
+  }
 
-  // 只挑帶 data-key 的正字，跳過純裝飾的陰刻副本
-  el.dirLabels.querySelectorAll('text[data-key]').forEach((t) => {
-    const b = byKey(t.dataset.key).bearing;
-    t.classList.toggle('is-target', b === state.base);
-    t.classList.toggle('is-draw', state.target !== null && b === state.target && b !== state.base);
-  });
-  el.guaRing.querySelectorAll('.gua').forEach((g) => {
-    g.classList.toggle('is-target', byKey(g.dataset.key).bearing === state.base);
-  });
-  el.marks.querySelectorAll('.mark').forEach((m) => {
-    m.classList.toggle('is-draw', drawPos !== null && +m.dataset.n === drawPos.n);
-  });
+  // ── 只有選單改變才需要動的 ──────────────────────────
+  if (state.base !== prev.base || state.target !== prev.target) {
+    prev.base = state.base;
+    prev.target = state.target;
+    prev.drawN = -1;
+    const hasDraw = state.target !== null;
 
-  el.rotor.setAttribute('aria-valuenow', Math.round(pos1));
-  el.rotor.setAttribute('aria-valuetext',
-    `1位（大門）指向 ${nowDir.zh} ${pos1.toFixed(0)} 度，目標 ${baseDir.zh}`);
+    el.hudBaseDir.textContent = baseDir.zh;
+    el.targetRot.setAttribute('transform', `rotate(${state.base} ${CX} ${CY})`);
+    el.lampRot.setAttribute('transform', `rotate(${state.base} ${CX} ${CY})`);
+
+    el.drawMark.toggleAttribute('hidden', !hasDraw);
+    el.hudDraw.toggleAttribute('hidden', !hasDraw);
+    if (hasDraw) {
+      el.drawRot.setAttribute('transform', `rotate(${state.target} ${CX} ${CY})`);
+      el.hudDrawDir.textContent = byBearing(state.target).zh;
+    }
+
+    el.dirTexts.forEach((t) => {
+      const b = byKey(t.dataset.key).bearing;
+      t.classList.toggle('is-target', b === state.base);
+      t.classList.toggle('is-draw', hasDraw && b === state.target && b !== state.base);
+    });
+    el.guaGroups.forEach((g) => {
+      g.classList.toggle('is-target', byKey(g.dataset.key).bearing === state.base);
+    });
+  }
+
+  // ── 跨越門檻才需要動的 ──────────────────────────────
+  if (aligned !== prev.aligned) {
+    prev.aligned = aligned;
+    document.body.classList.toggle('is-aligned', aligned);
+    el.autoAlign.disabled = aligned;
+  }
+
+  const hudNow = aligned
+    ? `已對準 ${baseDir.zh}`
+    : `目前 ${nowDir.zh} ${pos1.toFixed(1)}° · 尚差 ${dist.toFixed(1)}°（${diff > 0 ? '順時針' : '逆時針'}）`;
+  if (hudNow !== prev.hudNow) {
+    prev.hudNow = hudNow;
+    el.hudNow.textContent = hudNow;
+  }
+
+  if (state.target !== null) {
+    const drawN = nearestPosition(state.target).n;
+    if (drawN !== prev.drawN) {
+      prev.drawN = drawN;
+      el.hudDrawPos.textContent = drawN + '位';
+      el.markGroups.forEach((m) => m.classList.toggle('is-draw', +m.dataset.n === drawN));
+    }
+  }
+
+  const ariaDeg = Math.round(pos1);
+  if (ariaDeg !== prev.aria) {
+    prev.aria = ariaDeg;
+    el.rotor.setAttribute('aria-valuenow', ariaDeg);
+    el.rotor.setAttribute('aria-valuetext',
+      `1位（大門）指向 ${nowDir.zh} ${ariaDeg} 度，目標 ${baseDir.zh}`);
+  }
 
   if (aligned && !wasAligned) chime();
   wasAligned = aligned;
 
-  save();
+  scheduleSave();
 }
 
 /** 目前哪一位最接近給定的羅盤方位角 */
@@ -422,7 +464,7 @@ el.rotor.addEventListener('pointermove', (e) => {
   const step = Math.round(state.theta / 5);
   if (step !== lastTickStep) { lastTickStep = step; tick(); }
 
-  render();
+  requestRender();
 });
 
 function endDrag(e) {
@@ -464,7 +506,7 @@ el.dial.addEventListener('wheel', (e) => {
   e.preventDefault();
   cancelSpin();
   state.theta += Math.sign(e.deltaY) * (e.shiftKey ? 5 : 1);
-  render();
+  requestRender();
 }, { passive: false });
 
 el.rotor.addEventListener('keydown', (e) => {
@@ -473,7 +515,7 @@ el.rotor.addEventListener('keydown', (e) => {
     e.preventDefault();
     cancelSpin();
     state.theta += stepKeys[e.key] * (e.shiftKey ? 15 : 1);
-    render();
+    requestRender();
   } else if (e.key === 'Home') {
     e.preventDefault();
     doReset();
@@ -551,7 +593,15 @@ const chime = () => {
 
 /* ── 持久化 ───────────────────────────────────────────── */
 
+let saveTimer = 0;
+/** localStorage.setItem 是同步的，不能每幀呼叫 —— 拖曳結束後再落盤就好 */
+function scheduleSave() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = 0; save(); }, 600);
+}
+
 function save() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       base: state.base, target: state.target,
@@ -610,8 +660,11 @@ buildKnots();
 buildScratches();
 buildSelects();
 
-// 位號是動態產生的，須在 buildMarks() 之後才收集得到
-el.upright = el.rotor.querySelectorAll('.upright');
+// 這幾組是動態產生的，建完才收集得到；快取起來，避免每幀重新查詢 DOM
+el.upright    = el.rotor.querySelectorAll('.upright');
+el.dirTexts   = el.dirLabels.querySelectorAll('text[data-key]');
+el.guaGroups  = el.guaRing.querySelectorAll('.gua');
+el.markGroups = el.marks.querySelectorAll('.mark');
 
 load();
 

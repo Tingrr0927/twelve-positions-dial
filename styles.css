@@ -275,7 +275,7 @@ body.is-aligned .target-lamp { stroke: var(--cinnabar-lt); }
 
 /* ── 旋轉層 ───────────────────────────────────────────── */
 .rotor { cursor: grab; outline: none; }
-.rotor.is-dragging { cursor: grabbing; }
+.rotor.is-dragging { cursor: grabbing; will-change: transform; }
 .rotor:focus-visible .house-wall { stroke: var(--patina); stroke-dasharray: 10 6; }
 
 .house-shadow  { fill: rgba(8,4,1,.55); }
@@ -339,9 +339,10 @@ body.is-aligned .target-lamp { stroke: var(--cinnabar-lt); }
 .ht.door { fill: var(--cinnabar-lt); opacity: .88; }
 
 /* ── 燈火與老化疊層 ───────────────────────────────────── */
+/* 不用 mix-blend-mode：它疊在會轉的木盤上面，每幀都得把底下讀回來重算。
+   單純的半透明漸層由 GPU 直接合成，便宜非常多。 */
 .lamp-wash {
   opacity: var(--align);
-  mix-blend-mode: screen;
   transition: opacity .25s linear;
 }
 body.is-aligned .lamp-wash { animation: candle 4.5s ease-in-out infinite; }

@@ -110,6 +110,14 @@
         <circle cx="500" cy="500" r="352" fill="url(#poolShade)" class="no-hit"/>
       </g>
 
+      <!-- 老化質感（靜態、在轉盤下方 → 只光柵化一次） -->
+      <g class="no-hit">
+        <circle cx="500" cy="500" r="488" class="wood-streak" filter="url(#woodStreak)"/>
+        <g id="scratches" class="scratches"></g>
+        <circle cx="500" cy="500" r="488" class="patina-big"  filter="url(#mottleBig)"/>
+        <circle cx="500" cy="500" r="488" class="patina-fine" filter="url(#mottleFine)"/>
+      </g>
+
       <!-- 刻線與刻度：靜態，統一套一層手刻歪斜 -->
       <g id="carved" filter="url(#roughen)">
         <circle cx="500" cy="500" r="484" class="groove"/>
@@ -186,14 +194,8 @@
         <g id="marks" class="marks"></g>
       </g>
 
-      <!-- ── 燈火與老化疊層（不吃指標事件） ─────────────── -->
-      <g class="no-hit">
-        <circle cx="500" cy="500" r="488" class="wood-streak" filter="url(#woodStreak)"/>
-        <g id="scratches" class="scratches"></g>
-        <circle cx="500" cy="500" r="488" class="patina-big"  filter="url(#mottleBig)"/>
-        <circle cx="500" cy="500" r="488" class="patina-fine" filter="url(#mottleFine)"/>
-        <circle cx="500" cy="500" r="488" fill="url(#rimShade)"/>
-      </g>
+      <!-- 盤緣陰影：單純的漸層，沒有濾鏡也沒有混合模式，疊在最上層很便宜 -->
+      <circle cx="500" cy="500" r="488" fill="url(#rimShade)" class="no-hit"/>
     </svg>
   </div>
 
