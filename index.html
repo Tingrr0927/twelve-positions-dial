@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>十二位轉盤 · 住家大門定位</title>
+<meta name="description" content="選定大門朝向，拖曳木盤將 1位 轉到亮起的方位。">
+<meta name="theme-color" content="#1a1108">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🧭</text></svg>">
+</head>
+<body>
+
+<main class="stage">
+
+  <header class="hud">
+    <div class="hud-main">
+      <span class="seal" aria-hidden="true">門</span>
+      <span class="hud-label">大門朝向</span>
+      <span class="hud-dir" id="hudBaseDir">東南</span>
+    </div>
+
+    <div class="ornament" aria-hidden="true">
+      <svg viewBox="0 0 160 12" width="160" height="12">
+        <path d="M4 6 H58"/><path d="M102 6 H156"/>
+        <path d="M72 6 l8 -5 l8 5 l-8 5 Z" class="orn-fill"/>
+        <circle cx="64" cy="6" r="1.6" class="orn-fill"/>
+        <circle cx="96" cy="6" r="1.6" class="orn-fill"/>
+      </svg>
+    </div>
+
+    <div class="hud-pill" id="hudPill"><span id="hudNow">目前 南 180.0°</span></div>
+
+    <div class="hud-draw" id="hudDraw" hidden>
+      <span class="dcell">
+        <span class="dkey">抽中方位</span>
+        <b class="dval" id="hudDrawDir">東北</b>
+      </span>
+      <span class="dsep" aria-hidden="true"></span>
+      <span class="dcell">
+        <span class="dkey">目前對到</span>
+        <b class="dval" id="hudDrawPos">5位</b>
+      </span>
+    </div>
+  </header>
+
+  <div class="dial-wrap">
+    <svg class="dial" id="dial" viewBox="0 0 1000 1000" role="img"
+         aria-labelledby="dialTitle dialDesc">
+      <title id="dialTitle">十二位木羅盤</title>
+      <desc id="dialDesc">外圈為固定不動的八方位與後天八卦，中央方形屋形可拖曳旋轉，屋外標有 1 到 12 位。</desc>
+
+      <defs>
+        <!-- 木紋漸層由 app.js 產生後插入此處 -->
+
+        <!-- 燈火：暖光落在木頭上 -->
+        <radialGradient id="lampGrad" cx="50%" cy="14%" r="70%">
+          <stop offset="0%"   stop-color="#ffcb80" stop-opacity="0.40"/>
+          <stop offset="40%"  stop-color="#d0913f" stop-opacity="0.15"/>
+          <stop offset="100%" stop-color="#7a4e1c" stop-opacity="0"/>
+        </radialGradient>
+
+        <!-- 盤緣陰影 -->
+        <radialGradient id="rimShade" cx="50%" cy="50%" r="50%">
+          <stop offset="0%"   stop-color="#000" stop-opacity="0"/>
+          <stop offset="82%"  stop-color="#000" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#0d0803" stop-opacity="0.62"/>
+        </radialGradient>
+        <radialGradient id="poolShade" cx="50%" cy="50%" r="50%">
+          <stop offset="0%"   stop-color="#000" stop-opacity="0.30"/>
+          <stop offset="55%"  stop-color="#000" stop-opacity="0.06"/>
+          <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+        </radialGradient>
+
+        <!-- 手刻的歪斜：讓線條不要像機器畫的 -->
+        <filter id="roughen" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.021" numOctaves="3" seed="5" result="t"/>
+          <feDisplacementMap in="SourceGraphic" in2="t" scale="3.4"
+                             xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+
+        <!-- 木理：把雜訊往一個方向拉長，就成了年輪的流紋。
+             最後一定要 feComposite operator="in" 裁回圓形，
+             否則 feTurbulence 會填滿整個濾鏡矩形。 -->
+        <filter id="woodStreak" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.0045 0.075" numOctaves="5" seed="41" result="n"/>
+          <feColorMatrix in="n" type="saturate" values="0" result="g"/>
+          <feComposite in="g" in2="SourceGraphic" operator="in"/>
+        </filter>
+        <!-- 大塊的水漬、褪色 -->
+        <filter id="mottleBig" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.0055" numOctaves="4" seed="17" result="n"/>
+          <feColorMatrix in="n" type="saturate" values="0" result="g"/>
+          <feComposite in="g" in2="SourceGraphic" operator="in"/>
+        </filter>
+        <!-- 細碎的木屑、髒污 -->
+        <filter id="mottleFine" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.42" numOctaves="3" seed="31" result="n"/>
+          <feColorMatrix in="n" type="saturate" values="0" result="g"/>
+          <feComposite in="g" in2="SourceGraphic" operator="in"/>
+        </filter>
+      </defs>
+
+      <!-- ── 木盤本體 ─────────────────────────────────────── -->
+      <g id="board">
+        <circle cx="500" cy="500" r="496" class="disc-edge"/>
+        <circle cx="500" cy="500" r="488" class="disc-face" fill="url(#woodOuter)"/>
+        <circle cx="500" cy="500" r="352" class="pool-face" fill="url(#woodInner)"/>
+        <g id="knots" class="knots"></g>
+        <circle cx="500" cy="500" r="352" fill="url(#poolShade)" class="no-hit"/>
+      </g>
+
+      <!-- 刻線與刻度：靜態，統一套一層手刻歪斜 -->
+      <g id="carved" filter="url(#roughen)">
+        <circle cx="500" cy="500" r="484" class="groove"/>
+        <circle cx="500" cy="500" r="479" class="bevel"/>
+        <circle cx="500" cy="500" r="462" class="groove thin"/>
+        <circle cx="500" cy="500" r="357" class="groove"/>
+        <circle cx="500" cy="500" r="362" class="bevel"/>
+        <g id="ticks" class="ticks"></g>
+      </g>
+
+      <!-- 大門朝向：漆在木頭上的硃砂弧 -->
+      <g id="targetMark" class="target-mark">
+        <g id="targetMarkRot">
+          <path class="target-lamp" d="M348.6 34 A490 490 0 0 1 651.4 34"/>
+        </g>
+      </g>
+
+      <!-- 燈火：光從大門朝向那一側斜照進來，所以跟著目標一起轉 -->
+      <g id="lampRot" class="no-hit">
+        <circle cx="500" cy="500" r="488" class="lamp-wash" fill="url(#lampGrad)"/>
+      </g>
+      <!-- 抽中方位：石青細弧 -->
+      <g id="drawMark" class="draw-mark" hidden>
+        <g id="drawMarkRot">
+          <path class="draw-lamp" d="M420.8 50.9 A456 456 0 0 1 579.2 50.9"/>
+        </g>
+      </g>
+
+      <g id="guaRing"   class="gua-ring"></g>
+      <g id="dirLabels" class="dir-labels"></g>
+
+      <!-- ── 旋轉層：屋形 + 十二位 ───────────────────────── -->
+      <g id="rotor" class="rotor" tabindex="0" role="slider"
+         aria-label="住家木盤旋轉角度" aria-valuemin="0" aria-valuemax="359"
+         aria-valuenow="180" aria-valuetext="1位指向 南">
+        <circle cx="500" cy="500" r="352" fill="transparent" class="grab-area"/>
+
+        <!-- 屋形（半寬 200：牆面 300～700）：一塊嵌進天池的淺色木板 -->
+        <g class="house">
+          <rect x="303" y="304" width="400" height="400" rx="4" class="house-shadow"/>
+          <rect x="300" y="300" width="400" height="400" rx="4" class="house-body" fill="url(#woodHouse)"/>
+          <g class="house-grid">
+            <line x1="300" y1="433" x2="700" y2="433"/>
+            <line x1="300" y1="567" x2="700" y2="567"/>
+            <line x1="433" y1="300" x2="433" y2="700"/>
+            <line x1="567" y1="300" x2="567" y2="700"/>
+          </g>
+          <rect x="300" y="300" width="400" height="400" rx="4" class="house-wall"/>
+          <rect x="311" y="311" width="378" height="378" rx="2" class="house-wall-in"/>
+          <!-- 大門（下方中央＝1位） -->
+          <rect x="440" y="689" width="120" height="22" class="door-gap"/>
+          <path class="door-leaf" d="M440 700 A 120 120 0 0 1 560 700"/>
+          <line class="door-swing" x1="440" y1="700" x2="440" y2="600"/>
+        </g>
+
+        <g class="house-sides">
+          <g transform="translate(376 504)"><text class="side-watermark tiger upright"  x="0" y="0">虎</text></g>
+          <g transform="translate(624 504)"><text class="side-watermark dragon upright" x="0" y="0">龍</text></g>
+        </g>
+
+        <!-- 1位 指針（木製指針＋銅釘） -->
+        <g class="needle"><path d="M500 738 L513 512 L487 512 Z"/></g>
+        <circle cx="500" cy="500" r="12" class="needle-hub"/>
+        <circle cx="500" cy="500" r="5"  class="needle-pin"/>
+
+        <g class="head-tail">
+          <g transform="translate(252 290)"><text class="ht tiger upright"  x="0" y="0">虎尾</text></g>
+          <g transform="translate(252 710)"><text class="ht tiger upright"  x="0" y="0">虎頭</text></g>
+          <g transform="translate(748 290)"><text class="ht dragon upright" x="0" y="0">龍尾</text></g>
+          <g transform="translate(748 710)"><text class="ht dragon upright" x="0" y="0">龍頭</text></g>
+          <g transform="translate(400 656)"><text class="ht door upright"   x="0" y="0">大門</text></g>
+        </g>
+
+        <g id="marks" class="marks"></g>
+      </g>
+
+      <!-- ── 燈火與老化疊層（不吃指標事件） ─────────────── -->
+      <g class="no-hit">
+        <circle cx="500" cy="500" r="488" class="wood-streak" filter="url(#woodStreak)"/>
+        <g id="scratches" class="scratches"></g>
+        <circle cx="500" cy="500" r="488" class="patina-big"  filter="url(#mottleBig)"/>
+        <circle cx="500" cy="500" r="488" class="patina-fine" filter="url(#mottleFine)"/>
+        <circle cx="500" cy="500" r="488" fill="url(#rimShade)"/>
+      </g>
+    </svg>
+  </div>
+
+  <p class="hint">拖曳木盤旋轉　·　滾輪微調　·　方向鍵 ±1°</p>
+
+  <div class="controls">
+    <div class="ctrl-row">
+      <label class="field">
+        <span class="field-label">大門朝向</span>
+        <select id="doorDir"></select>
+      </label>
+      <label class="field">
+        <span class="field-label">抽中方位</span>
+        <select id="targetDir"><option value="">尚未選擇</option></select>
+      </label>
+    </div>
+    <div class="buttons">
+      <button type="button" id="autoAlign" class="btn btn-primary">自動對準</button>
+      <button type="button" id="reset" class="btn">歸位</button>
+      <button type="button" id="sound" class="btn btn-icon" aria-pressed="false" title="音效開關">
+        <span id="soundIcon">🔇</span><span class="btn-icon-text">音效</span>
+      </button>
+    </div>
+  </div>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
