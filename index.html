@@ -22,7 +22,7 @@
     </a>
     <a class="home-card" href="#random">
       <span class="home-card-name">隨機轉盤</span>
-      <span class="home-card-desc">按一下，抽出 1位 對到的方位</span>
+      <span class="home-card-desc">按一下，抽出指針指到的方位</span>
     </a>
   </nav>
 </main>
@@ -178,7 +178,7 @@
         <circle cx="500" cy="500" r="352" fill="transparent" class="grab-area"/>
 
         <!-- 屋形（半寬 200：牆面 300～700）：一塊嵌進天池的淺色木板 -->
-        <g class="house">
+        <g class="house only-dial">
           <rect x="303" y="304" width="400" height="400" rx="4" class="house-shadow"/>
           <rect x="300" y="300" width="400" height="400" rx="4" class="house-body" fill="url(#woodHouse)"/>
           <g class="house-grid">
@@ -195,15 +195,15 @@
           <line class="door-swing" x1="440" y1="700" x2="440" y2="600"/>
         </g>
 
-        <g class="house-sides">
+        <g class="house-sides only-dial">
           <g transform="translate(376 504)"><text class="side-watermark tiger upright"  x="0" y="0">虎</text></g>
           <g transform="translate(624 504)"><text class="side-watermark dragon upright" x="0" y="0">龍</text></g>
         </g>
 
         <!-- 1位 指針（木製指針＋銅釘） -->
         <g class="needle only-dial"><path d="M500 738 L513 512 L487 512 Z"/></g>
-        <!-- 隨機轉盤的 1位：指南針磁針，硃砂端指向 1位；左右兩面一明一暗 -->
-        <g class="compass-needle only-random">
+        <!-- 隨機轉盤：只有一根指南針磁針，硃砂端為指向；左右兩面一明一暗 -->
+        <g class="compass-needle only-random" transform="translate(500 500) scale(1.4) translate(-500 -500)">
           <path class="cn-red"       d="M500 728 L470 500 L500 500 Z"/>
           <path class="cn-red-dark"  d="M500 728 L530 500 L500 500 Z"/>
           <path class="cn-pale"      d="M500 272 L470 500 L500 500 Z"/>
@@ -213,7 +213,7 @@
         <circle cx="500" cy="500" r="12" class="needle-hub"/>
         <circle cx="500" cy="500" r="5"  class="needle-pin"/>
 
-        <g class="head-tail">
+        <g class="head-tail only-dial">
           <g transform="translate(252 290)"><text class="ht tiger upright"  x="0" y="0">虎尾</text></g>
           <g transform="translate(252 710)"><text class="ht tiger upright"  x="0" y="0">虎頭</text></g>
           <g transform="translate(748 290)"><text class="ht dragon upright" x="0" y="0">龍尾</text></g>
@@ -221,7 +221,7 @@
           <g transform="translate(400 656)"><text class="ht door upright"   x="0" y="0">大門</text></g>
         </g>
 
-        <g id="marks" class="marks"></g>
+        <g id="marks" class="marks only-dial"></g>
       </g>
 
       <!-- 盤緣陰影：單純的漸層，沒有濾鏡也沒有混合模式，疊在最上層很便宜 -->

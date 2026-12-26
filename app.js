@@ -417,7 +417,9 @@ function render() {
     prev.aria = ariaDeg;
     el.rotor.setAttribute('aria-valuenow', ariaDeg);
     el.rotor.setAttribute('aria-valuetext',
-      `1位（大門）指向 ${nowDir.zh} ${ariaDeg} 度` + (isDial ? `，目標 ${baseDir.zh}` : ''));
+      isDial
+        ? `1位（大門）指向 ${nowDir.zh} ${ariaDeg} 度，目標 ${baseDir.zh}`
+        : `指針指向 ${nowDir.zh} ${ariaDeg} 度`);
   }
 
   if (aligned && !wasAligned) chime();

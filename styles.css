@@ -553,7 +553,6 @@ body[data-mode="dial"] .only-random { display: none; }
   color: var(--text-1);
 }
 body[data-mode="random"] .rotor { cursor: default; }
-body[data-mode="random"] .mark-halo { display: none; }
 .cn-red       { fill: #c0452f; }
 .cn-red-dark  { fill: #8a2a1c; }
 .cn-pale      { fill: #ead9b4; }
