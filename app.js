@@ -90,6 +90,9 @@ POSITIONS.forEach((p) => { p.bearing0 = markBearing(p); });
 /* ── DOM ──────────────────────────────────────────────── */
 
 const el = {
+  home:        document.getElementById('home'),
+  stage:       document.getElementById('stage'),
+  randomDir:   document.getElementById('randomDir'),
   dial:        document.getElementById('dial'),
   rotor:       document.getElementById('rotor'),
   ticks:       document.getElementById('ticks'),
@@ -206,7 +209,10 @@ const state = {
 
 let wasAligned = false;
 let lastTickStep = 0;
-let spinningRandom = false;
+
+/* 'home' 首頁、'dial' 十二方位、'random' 隨機轉盤。兩個功能共用羅盤，角度各自獨立 */
+let mode = 'home';
+let dialTheta = 0;      // 離開十二方位時暫存的角度
 
 /* ── 建立靜態圖形 ─────────────────────────────────────── */
 
@@ -333,7 +339,9 @@ function render() {
   const baseDir = byBearing(state.base);
   const diff = shortestDiff(pos1, state.base);
   const dist = Math.abs(diff);
-  const aligned = dist <= ALIGN_TOL;
+  const isDial = mode === 'dial';            // 隨機轉盤沒有目標，也不顯示抽中方位
+  const aligned = isDial && dist <= ALIGN_TOL;
+  const target = isDial ? state.target : null;
 
   // ── 每幀一定要動的 ──────────────────────────────────
   el.rotor.setAttribute('transform', `rotate(${state.theta.toFixed(2)} ${CX} ${CY})`);
@@ -345,18 +353,19 @@ function render() {
   }
 
   // --align 掛在 :root，一寫就是整份文件重算樣式，所以量化到 1/50 才寫
-  const alignQ = Math.round(Math.pow(Math.max(0, 1 - dist / GLOW_RANGE), 2) * 50);
+  const alignQ = !isDial ? 0 : Math.round(Math.pow(Math.max(0, 1 - dist / GLOW_RANGE), 2) * 50);
   if (alignQ !== prev.alignQ) {
     prev.alignQ = alignQ;
     document.documentElement.style.setProperty('--align', (alignQ / 50).toFixed(2));
   }
 
   // ── 只有選單改變才需要動的 ──────────────────────────
-  if (state.base !== prev.base || state.target !== prev.target) {
+  if (state.base !== prev.base || target !== prev.target) {
     prev.base = state.base;
-    prev.target = state.target;
+    prev.target = target;
     prev.drawN = -1;
-    const hasDraw = state.target !== null;
+    const hasDraw = target !== null;
+    if (!hasDraw) el.markGroups.forEach((m) => m.classList.remove('is-draw'));
 
     el.hudBaseDir.textContent = baseDir.zh;
     el.targetRot.setAttribute('transform', `rotate(${state.base} ${CX} ${CY})`);
@@ -365,17 +374,17 @@ function render() {
     el.drawMark.toggleAttribute('hidden', !hasDraw);
     el.hudDraw.toggleAttribute('hidden', !hasDraw);
     if (hasDraw) {
-      el.drawRot.setAttribute('transform', `rotate(${state.target} ${CX} ${CY})`);
-      el.hudDrawDir.textContent = byBearing(state.target).zh;
+      el.drawRot.setAttribute('transform', `rotate(${target} ${CX} ${CY})`);
+      el.hudDrawDir.textContent = byBearing(target).zh;
     }
 
     el.dirTexts.forEach((t) => {
       const b = byKey(t.dataset.key).bearing;
-      t.classList.toggle('is-target', b === state.base);
-      t.classList.toggle('is-draw', hasDraw && b === state.target && b !== state.base);
+      t.classList.toggle('is-target', isDial && b === state.base);
+      t.classList.toggle('is-draw', hasDraw && b === target && b !== state.base);
     });
     el.guaGroups.forEach((g) => {
-      g.classList.toggle('is-target', byKey(g.dataset.key).bearing === state.base);
+      g.classList.toggle('is-target', isDial && byKey(g.dataset.key).bearing === state.base);
     });
   }
 
@@ -394,8 +403,8 @@ function render() {
     el.hudNow.textContent = hudNow;
   }
 
-  if (state.target !== null) {
-    const drawN = nearestPosition(state.target).n;
+  if (target !== null) {
+    const drawN = nearestPosition(target).n;
     if (drawN !== prev.drawN) {
       prev.drawN = drawN;
       el.hudDrawPos.textContent = drawN + '位';
@@ -408,14 +417,11 @@ function render() {
     prev.aria = ariaDeg;
     el.rotor.setAttribute('aria-valuenow', ariaDeg);
     el.rotor.setAttribute('aria-valuetext',
-      `1位（大門）指向 ${nowDir.zh} ${ariaDeg} 度，目標 ${baseDir.zh}`);
+      `1位（大門）指向 ${nowDir.zh} ${ariaDeg} 度` + (isDial ? `，目標 ${baseDir.zh}` : ''));
   }
 
-  // 隨機旋轉途中會多次掃過目標，只有停下來時才判定是否鳴鐘
-  if (!spinningRandom) {
-    if (aligned && !wasAligned) chime();
-    wasAligned = aligned;
-  }
+  if (aligned && !wasAligned) chime();
+  wasAligned = aligned;
 
   scheduleSave();
 }
@@ -445,6 +451,7 @@ function pointerBearing(evt) {
 }
 
 el.rotor.addEventListener('pointerdown', (e) => {
+  if (mode !== 'dial') return;      // 隨機轉盤只能用按鈕抽，不能手動撥
   primeAudio();
   cancelSpin();
   dragging = true;
@@ -508,6 +515,7 @@ function cancelSpin() {
 /* ── 旋轉輸入：滾輪與鍵盤 ─────────────────────────────── */
 
 el.dial.addEventListener('wheel', (e) => {
+  if (mode !== 'dial') return;
   e.preventDefault();
   cancelSpin();
   state.theta += Math.sign(e.deltaY) * (e.shiftKey ? 5 : 1);
@@ -515,6 +523,7 @@ el.dial.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 el.rotor.addEventListener('keydown', (e) => {
+  if (mode !== 'dial') return;
   const stepKeys = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
   if (e.key in stepKeys) {
     e.preventDefault();
@@ -533,13 +542,17 @@ let autoRAF = 0;
 const cancelAuto = () => {
   if (autoRAF) cancelAnimationFrame(autoRAF);
   autoRAF = 0;
-  spinningRandom = false;
 };
 
-function animateTo(targetTheta, ms, isRandom = false) {
+/** onStep 每幀呼叫、onDone 只在轉完時呼叫（中途被打斷則不會） */
+function animateTo(targetTheta, ms, onStep, onDone) {
   cancelAuto();
-  if (reduceMotion) { state.theta = targetTheta; render(); return; }
-  spinningRandom = isRandom;
+  if (reduceMotion) {
+    state.theta = targetTheta;
+    render();
+    if (onDone) onDone();
+    return;
+  }
   const from = state.theta;
   const delta = targetTheta - from;
   const t0 = performance.now();
@@ -547,13 +560,10 @@ function animateTo(targetTheta, ms, isRandom = false) {
   const step = (now) => {
     const p = Math.min(1, (now - t0) / ms);
     state.theta = from + delta * ease(p);
-    if (isRandom) {
-      const s = Math.round(state.theta / 15);
-      if (s !== lastTickStep) { lastTickStep = s; tick(); }
-      if (p === 1) spinningRandom = false;
-    }
     render();
+    if (onStep) onStep();
     autoRAF = p < 1 ? requestAnimationFrame(step) : 0;
+    if (p === 1 && onDone) onDone();
   };
   autoRAF = requestAnimationFrame(step);
 }
@@ -568,9 +578,15 @@ function doAutoAlign() {
 function doRandom() {
   primeAudio();
   cancelSpin();
-  wasAligned = false;          // 停在目標上時允許鳴鐘
+  el.randomDir.textContent = '？';
   const turns = 3 + Math.floor(Math.random() * 3);
-  animateTo(state.theta + turns * 360 + Math.random() * 360, 3600, true);
+  animateTo(state.theta + turns * 360 + Math.random() * 360, 3600, () => {
+    const s = Math.round(state.theta / 15);
+    if (s !== lastTickStep) { lastTickStep = s; tick(); }
+  }, () => {
+    el.randomDir.textContent = byBearing(180 + state.theta).zh;
+    chime();
+  });
 }
 
 function doReset() {
@@ -626,6 +642,7 @@ function scheduleSave() {
 
 function save() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+  if (mode !== 'dial') return;      // 只記十二方位的角度與選擇
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       base: state.base, target: state.target,
@@ -674,6 +691,38 @@ el.sound.addEventListener('click', () => {
   save();
 });
 
+/* ── 功能切換（網址 #dial / #random，其餘皆為首頁） ───── */
+
+const TITLES = { home: '十二位轉盤', dial: '十二方位 · 十二位轉盤', random: '隨機轉盤 · 十二位轉盤' };
+
+function route() {
+  const hash = location.hash.slice(1);
+  const next = hash === 'dial' || hash === 'random' ? hash : 'home';
+
+  cancelSpin();
+  dragging = false;
+  el.rotor.classList.remove('is-dragging');
+  if (mode === 'dial') { save(); dialTheta = state.theta; }
+
+  mode = next;
+  document.body.dataset.mode = mode;
+  document.title = TITLES[mode];
+  el.home.hidden = mode !== 'home';
+  el.stage.hidden = mode === 'home';
+  window.scrollTo(0, 0);
+  if (mode === 'home') return;
+
+  state.theta = mode === 'dial' ? dialTheta : 0;
+  el.randomDir.textContent = '？';
+  el.rotor.setAttribute('tabindex', mode === 'dial' ? '0' : '-1');
+  el.rotor.setAttribute('aria-disabled', String(mode !== 'dial'));
+  prev.base = -1;      // 強制重畫目標與抽中標記
+  wasAligned = true;   // 進入時已對準的話不鳴鐘
+  render();
+}
+
+window.addEventListener('hashchange', route);
+
 /* ── 啟動 ─────────────────────────────────────────────── */
 
 buildWood();
@@ -698,5 +747,5 @@ el.targetDir.value = state.target === null ? '' : byBearing(state.target).key;
 el.sound.setAttribute('aria-pressed', String(state.sound));
 el.soundIcon.textContent = state.sound ? '🔔' : '🔇';
 
-wasAligned = true;   // 首次繪製不鳴鐘（render() 結束時會校正回實際狀態）
-render();
+dialTheta = state.theta;
+route();

@@ -11,9 +11,31 @@
 </head>
 <body>
 
-<main class="stage">
+<!-- 首頁：選擇功能。兩個功能共用同一個羅盤，由 app.js 依網址的 #dial / #random 切換 -->
+<main class="home" id="home">
+  <span class="seal" aria-hidden="true">門</span>
+  <h1 class="home-title">十二位轉盤</h1>
+  <nav class="home-menu" aria-label="功能選單">
+    <a class="home-card" href="#dial">
+      <span class="home-card-name">十二方位</span>
+      <span class="home-card-desc">選定大門朝向，轉動木盤對準方位</span>
+    </a>
+    <a class="home-card" href="#random">
+      <span class="home-card-name">隨機轉盤</span>
+      <span class="home-card-desc">按一下，抽出 1位 對到的方位</span>
+    </a>
+  </nav>
+</main>
 
-  <header class="hud">
+<main class="stage" id="stage" hidden>
+
+  <a class="back" href="#home">‹ 首頁</a>
+
+  <header class="hud only-random">
+    <div class="random-dir" id="randomDir" role="status">？</div>
+  </header>
+
+  <header class="hud only-dial">
     <div class="hud-main">
       <span class="seal" aria-hidden="true">門</span>
       <span class="hud-label">大門朝向</span>
@@ -129,14 +151,14 @@
       </g>
 
       <!-- 大門朝向：漆在木頭上的硃砂弧 -->
-      <g id="targetMark" class="target-mark">
+      <g id="targetMark" class="target-mark only-dial">
         <g id="targetMarkRot">
           <path class="target-lamp" d="M348.6 34 A490 490 0 0 1 651.4 34"/>
         </g>
       </g>
 
       <!-- 燈火：光從大門朝向那一側斜照進來，所以跟著目標一起轉 -->
-      <g id="lampRot" class="no-hit">
+      <g id="lampRot" class="no-hit only-dial">
         <circle cx="500" cy="500" r="488" class="lamp-wash" fill="url(#lampGrad)"/>
       </g>
       <!-- 抽中方位：石青細弧 -->
@@ -179,7 +201,15 @@
         </g>
 
         <!-- 1位 指針（木製指針＋銅釘） -->
-        <g class="needle"><path d="M500 738 L513 512 L487 512 Z"/></g>
+        <g class="needle only-dial"><path d="M500 738 L513 512 L487 512 Z"/></g>
+        <!-- 隨機轉盤的 1位：指南針磁針，硃砂端指向 1位；左右兩面一明一暗 -->
+        <g class="compass-needle only-random">
+          <path class="cn-red"       d="M500 728 L470 500 L500 500 Z"/>
+          <path class="cn-red-dark"  d="M500 728 L530 500 L500 500 Z"/>
+          <path class="cn-pale"      d="M500 272 L470 500 L500 500 Z"/>
+          <path class="cn-pale-dark" d="M500 272 L530 500 L500 500 Z"/>
+          <path class="cn-edge"      d="M500 728 L530 500 L500 272 L470 500 Z"/>
+        </g>
         <circle cx="500" cy="500" r="12" class="needle-hub"/>
         <circle cx="500" cy="500" r="5"  class="needle-pin"/>
 
@@ -199,9 +229,15 @@
     </svg>
   </div>
 
-  <p class="hint">拖曳木盤旋轉　·　滾輪微調　·　方向鍵 ±1°</p>
+  <p class="hint only-dial">拖曳木盤旋轉　·　滾輪微調　·　方向鍵 ±1°</p>
 
-  <div class="controls">
+  <div class="controls only-random">
+    <div class="buttons">
+      <button type="button" id="random" class="btn btn-primary">隨機</button>
+    </div>
+  </div>
+
+  <div class="controls only-dial">
     <div class="ctrl-row">
       <label class="field">
         <span class="field-label">大門朝向</span>
@@ -214,7 +250,6 @@
     </div>
     <div class="buttons">
       <button type="button" id="autoAlign" class="btn btn-primary">自動對準</button>
-      <button type="button" id="random" class="btn">隨機</button>
       <button type="button" id="reset" class="btn">歸位</button>
       <button type="button" id="sound" class="btn btn-icon" aria-pressed="false" title="音效開關">
         <span id="soundIcon">🔇</span><span class="btn-icon-text">音效</span>
