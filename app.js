@@ -70,6 +70,11 @@ const MENU_ORDER = ['E', 'S', 'W', 'N', 'SE', 'SW', 'NW', 'NE'];
 const byKey     = (k) => DIRS.find((d) => d.key === k);
 const byBearing = (b) => DIRS[(Math.round(norm360(b) / 45)) % 8];
 
+// 隨機轉盤用的十六方位：由北順時針，每 22.5° 一個；奇數項是八方位之間的細分
+const WINDS16 = ['北', '北東北', '東北', '東北東', '東', '東南東', '東南', '南東南',
+                 '南', '南西南', '西南', '西南西', '西', '西北西', '西北', '北西北'];
+const windName = (b) => WINDS16[Math.round(norm360(b) / 22.5) % 16];
+
 /* ── 角度小工具 ───────────────────────────────────────── */
 
 const norm360 = (a) => ((a % 360) + 360) % 360;
@@ -227,6 +232,27 @@ function buildTicks() {
       class: major ? 'major' : 'minor'
     }));
   }
+}
+
+/** 十六方位中細分的八個：只在隨機轉盤顯示 */
+function buildWinds() {
+  WINDS16.forEach((zh, i) => {
+    if (i % 2 === 0) return;
+    const b = i * 22.5;
+    const a = toXY(b, TICK_IN - 4), z = toXY(b, TICK_OUT);
+    el.ticks.appendChild(svgEl('line', {
+      x1: a.x.toFixed(1), y1: a.y.toFixed(1),
+      x2: z.x.toFixed(1), y2: z.y.toFixed(1),
+      class: 'wind only-random'
+    }));
+    const p = toXY(b, 410);
+    [['wind bevel-copy only-random', 2], ['wind only-random', 0]].forEach(([cls, dy]) => {
+      const t = svgEl('text', { x: p.x.toFixed(1), y: (p.y + dy).toFixed(1), class: cls });
+      if (dy) t.setAttribute('aria-hidden', 'true');
+      t.textContent = zh;
+      el.dirLabels.appendChild(t);
+    });
+  });
 }
 
 /** 後天八卦：三爻以線段直接畫出，不依賴字型是否有 ䷀ 等字元 */
@@ -419,7 +445,7 @@ function render() {
     el.rotor.setAttribute('aria-valuetext',
       isDial
         ? `1位（大門）指向 ${nowDir.zh} ${ariaDeg} 度，目標 ${baseDir.zh}`
-        : `指針指向 ${nowDir.zh} ${ariaDeg} 度`);
+        : `指針指向 ${windName(pos1)} ${ariaDeg} 度`);
   }
 
   if (aligned && !wasAligned) chime();
@@ -586,7 +612,7 @@ function doRandom() {
     const s = Math.round(state.theta / 15);
     if (s !== lastTickStep) { lastTickStep = s; tick(); }
   }, () => {
-    el.randomDir.textContent = byBearing(180 + state.theta).zh;
+    el.randomDir.textContent = windName(180 + state.theta);
     chime();
   });
 }
@@ -731,6 +757,7 @@ buildWood();
 buildTicks();
 buildGua();
 buildDirLabels();
+buildWinds();
 buildMarks();
 buildKnots();
 buildScratches();
