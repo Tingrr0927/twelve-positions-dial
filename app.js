@@ -109,6 +109,7 @@ const el = {
   doorDir:     document.getElementById('doorDir'),
   targetDir:   document.getElementById('targetDir'),
   autoAlign:   document.getElementById('autoAlign'),
+  random:      document.getElementById('random'),
   reset:       document.getElementById('reset'),
   sound:       document.getElementById('sound'),
   soundIcon:   document.getElementById('soundIcon'),
@@ -205,6 +206,7 @@ const state = {
 
 let wasAligned = false;
 let lastTickStep = 0;
+let spinningRandom = false;
 
 /* ── 建立靜態圖形 ─────────────────────────────────────── */
 
@@ -409,8 +411,11 @@ function render() {
       `1位（大門）指向 ${nowDir.zh} ${ariaDeg} 度，目標 ${baseDir.zh}`);
   }
 
-  if (aligned && !wasAligned) chime();
-  wasAligned = aligned;
+  // 隨機旋轉途中會多次掃過目標，只有停下來時才判定是否鳴鐘
+  if (!spinningRandom) {
+    if (aligned && !wasAligned) chime();
+    wasAligned = aligned;
+  }
 
   scheduleSave();
 }
@@ -525,11 +530,16 @@ el.rotor.addEventListener('keydown', (e) => {
 /* ── 自動對準 ─────────────────────────────────────────── */
 
 let autoRAF = 0;
-const cancelAuto = () => { if (autoRAF) cancelAnimationFrame(autoRAF); autoRAF = 0; };
+const cancelAuto = () => {
+  if (autoRAF) cancelAnimationFrame(autoRAF);
+  autoRAF = 0;
+  spinningRandom = false;
+};
 
-function animateTo(targetTheta, ms) {
+function animateTo(targetTheta, ms, isRandom = false) {
   cancelAuto();
   if (reduceMotion) { state.theta = targetTheta; render(); return; }
+  spinningRandom = isRandom;
   const from = state.theta;
   const delta = targetTheta - from;
   const t0 = performance.now();
@@ -537,6 +547,11 @@ function animateTo(targetTheta, ms) {
   const step = (now) => {
     const p = Math.min(1, (now - t0) / ms);
     state.theta = from + delta * ease(p);
+    if (isRandom) {
+      const s = Math.round(state.theta / 15);
+      if (s !== lastTickStep) { lastTickStep = s; tick(); }
+      if (p === 1) spinningRandom = false;
+    }
     render();
     autoRAF = p < 1 ? requestAnimationFrame(step) : 0;
   };
@@ -549,10 +564,19 @@ function doAutoAlign() {
   animateTo(state.theta + shortestDiff(norm360(180 + state.theta), state.base), 900);
 }
 
+/** 順時針轉 3～5 整圈，再加 0～360° 的隨機角度，落點均勻分佈 */
+function doRandom() {
+  primeAudio();
+  cancelSpin();
+  wasAligned = false;          // 停在目標上時允許鳴鐘
+  const turns = 3 + Math.floor(Math.random() * 3);
+  animateTo(state.theta + turns * 360 + Math.random() * 360, 3600, true);
+}
+
 function doReset() {
   primeAudio();
   cancelSpin();
-  animateTo(0, 600);
+  animateTo(Math.round(state.theta / 360) * 360, 600);   // 回到最近的正位，不倒轉多圈
 }
 
 /* ── 音效（WebAudio，預設關閉；首次手勢才建立 context） ── */
@@ -639,6 +663,7 @@ el.targetDir.addEventListener('change', () => {
 });
 
 el.autoAlign.addEventListener('click', doAutoAlign);
+el.random.addEventListener('click', doRandom);
 el.reset.addEventListener('click', doReset);
 
 el.sound.addEventListener('click', () => {
